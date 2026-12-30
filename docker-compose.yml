@@ -44,7 +44,7 @@ services:
                 npm run dev & pid=$$!
                 wait $$pid
                 rm -f public/hot
-        ports: ['5173:5173']
+        ports: ['127.0.0.1:5173:5173'] # jamais exposé au réseau local
         env_file: .env
         environment:
             <<: *env
