@@ -34,7 +34,15 @@ services:
         <<: *app
         build: .
         healthcheck:
-            test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://localhost:8080/up']
+            test:
+                [
+                    'CMD',
+                    'curl',
+                    '-fsS',
+                    '-o',
+                    '/dev/null',
+                    'http://localhost:8080/up',
+                ]
             interval: 30s
             timeout: 5s
             retries: 3
@@ -65,7 +73,11 @@ services:
         logging: *logging
         healthcheck:
             # TCP on purpose: the socket already answers during first-time init.
-            test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+            test:
+                [
+                    'CMD-SHELL',
+                    'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"',
+                ]
             interval: 5s
             timeout: 5s
             retries: 10
@@ -74,7 +86,14 @@ services:
     redis:
         image: redis:7-alpine
         # Queued jobs live here: persist them, and never evict them.
-        command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+        command:
+            [
+                'redis-server',
+                '--appendonly',
+                'yes',
+                '--maxmemory-policy',
+                'noeviction',
+            ]
         volumes: ['redis-data:/data']
         restart: unless-stopped
         logging: *logging
