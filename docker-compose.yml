@@ -7,6 +7,8 @@ services:
             dockerfile: Dockerfile.dev
         ports: ['8080:8080']
         env_file: .env
+        environment:
+            REVERB_HOST: reverb # depuis un conteneur, localhost ne désigne pas Reverb
         volumes:
             - ./:/app
             - /app/vendor # volume anonyme : protège vendor/ du bind mount
@@ -53,6 +55,8 @@ services:
             dockerfile: Dockerfile.dev
         entrypoint: php artisan horizon
         env_file: .env
+        environment:
+            REVERB_HOST: reverb
         volumes:
             - ./:/app
             - /app/vendor
