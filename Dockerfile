@@ -32,8 +32,13 @@ COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 # Le code reste propriété de root (lecture seule pour l'app) ; seuls storage/,
 # bootstrap/cache et les dossiers Caddy (XDG_DATA_HOME / XDG_CONFIG_HOME) sont inscriptibles.
+# public/ étant en lecture seule, le lien de `storage:link` est créé ici.
 RUN chmod +x /usr/local/bin/entrypoint.sh \
+    && ln -s /app/storage/app/public /app/public/storage \
     && chown -R www-data:www-data /app/storage /app/bootstrap/cache /data/caddy /config/caddy
+
+# Permet à `make release` de ne supprimer que les anciennes images de cette app.
+LABEL app=demokratsika
 
 USER www-data
 

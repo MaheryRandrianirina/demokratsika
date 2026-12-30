@@ -1,5 +1,15 @@
 name: demokratsika
 
+# Entre conteneurs, localhost ne désigne pas les autres services : ces valeurs
+# remplacent celles de .env.
+x-env: &env
+    DB_CONNECTION: pgsql
+    DB_HOST: pg
+    DB_PORT: 5432
+    REDIS_HOST: redis
+    REVERB_HOST: reverb
+    QUEUE_CONNECTION: redis # Horizon ne traite que les files Redis
+
 services:
     app:
         build:
@@ -7,6 +17,7 @@ services:
             dockerfile: Dockerfile.dev
         ports: ['8080:8080']
         env_file: .env
+        environment: *env
         volumes:
             - ./:/app
             - /app/vendor # volume anonyme : protège vendor/ du bind mount
@@ -15,6 +26,38 @@ services:
                 condition: service_healthy
             redis:
                 condition: service_started
+
+    # Serveur Vite : rechargement à chaud sur http://localhost:8080.
+    # Utilise la même image que l'app car le plugin Wayfinder lance `php artisan`.
+    vite:
+        build:
+            context: .
+            dockerfile: Dockerfile.dev
+        # npm ci ne tourne que si package-lock.json a changé.
+        entrypoint:
+            - sh
+            - -c
+            - |
+                cmp -s package-lock.json node_modules/.installed-lock || { npm ci --no-audit --no-fund && cp package-lock.json node_modules/.installed-lock; } || exit 1
+                # Sans public/hot, Laravel revient aux assets de public/build.
+                trap 'rm -f public/hot; kill $$pid' TERM INT
+                npm run dev & pid=$$!
+                wait $$pid
+                rm -f public/hot
+        ports: ['5173:5173']
+        env_file: .env
+        environment:
+            <<: *env
+            LARAVEL_SAIL: 1 # écoute sur 0.0.0.0 et annonce localhost au navigateur
+            CHOKIDAR_USEPOLLING: 'true' # les bind mounts Windows n'émettent pas d'événements
+            CHOKIDAR_INTERVAL: 1000
+        volumes:
+            - ./:/app
+            - /app/vendor
+            - vite-modules:/app/node_modules
+        healthcheck:
+            disable: true
+        restart: unless-stopped
 
     pg:
         image: postgres:18-alpine
@@ -34,7 +77,7 @@ services:
     adminer:
         image: adminer
         restart: unless-stopped
-        ports: ['8082:80']
+        ports: ['8082:8080']
         environment:
             PMA_HOST: pg
             PMA_USER: postgres
@@ -53,6 +96,7 @@ services:
             dockerfile: Dockerfile.dev
         entrypoint: php artisan horizon
         env_file: .env
+        environment: *env
         volumes:
             - ./:/app
             - /app/vendor
@@ -72,6 +116,7 @@ services:
         entrypoint: php artisan reverb:start --host=0.0.0.0 --port=8083 --debug
         ports: ['8083:8083']
         env_file: .env
+        environment: *env
         volumes:
             - ./:/app
             - /app/vendor
@@ -86,3 +131,4 @@ services:
 volumes:
     pg-data:
     redis-data:
+    vite-modules:

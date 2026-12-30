@@ -1,0 +1,111 @@
+# Production stack, driven by the Makefile (`make help`).
+# The image is built on the VPS: no container registry is needed.
+name: demokratsika-prod
+
+x-app: &app
+    image: ${APP_IMAGE:-demokratsika:latest}
+    # The image only exists locally: never look it up on Docker Hub.
+    pull_policy: never
+    env_file: .env
+    volumes: ['app-storage:/app/storage/app']
+    restart: unless-stopped
+    logging: &logging
+        driver: json-file
+        options: { max-size: 10m, max-file: '5' }
+    depends_on:
+        pg: { condition: service_healthy }
+        redis: { condition: service_healthy }
+
+services:
+    # The only service published on the host. Obtains and renews TLS certificates.
+    caddy:
+        image: caddy:2-alpine
+        ports: ['80:80', '443:443', '443:443/udp']
+        environment:
+            APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN in .env}
+        volumes:
+            - ./docker/proxy:/etc/caddy:ro
+            - caddy-data:/data
+            - caddy-config:/config
+        restart: unless-stopped
+        logging: *logging
+
+    app:
+        <<: *app
+        build: .
+        healthcheck:
+            test:
+                [
+                    'CMD',
+                    'curl',
+                    '-fsS',
+                    '-o',
+                    '/dev/null',
+                    'http://localhost:8080/up',
+                ]
+            interval: 30s
+            timeout: 5s
+            retries: 3
+            start_period: 60s
+            start_interval: 2s
+
+    worker:
+        <<: *app
+        command: ['php', 'artisan', 'horizon']
+        # Let running jobs finish before the container is killed.
+        stop_grace_period: 90s
+        healthcheck:
+            test: ['CMD', 'php', 'artisan', 'horizon:status']
+            interval: 60s
+            timeout: 10s
+            retries: 3
+            start_period: 60s
+            start_interval: 3s
+
+    pg:
+        image: postgres:18-alpine
+        environment:
+            POSTGRES_DB: ${DB_DATABASE:?set DB_DATABASE in .env}
+            POSTGRES_USER: ${DB_USERNAME:?set DB_USERNAME in .env}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+        volumes: ['pg-data:/var/lib/postgresql']
+        restart: unless-stopped
+        logging: *logging
+        healthcheck:
+            # TCP on purpose: the socket already answers during first-time init.
+            test:
+                [
+                    'CMD-SHELL',
+                    'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"',
+                ]
+            interval: 5s
+            timeout: 5s
+            retries: 10
+            start_period: 30s
+
+    redis:
+        image: redis:7-alpine
+        # Queued jobs live here: persist them, and never evict them.
+        command:
+            [
+                'redis-server',
+                '--appendonly',
+                'yes',
+                '--maxmemory-policy',
+                'noeviction',
+            ]
+        volumes: ['redis-data:/data']
+        restart: unless-stopped
+        logging: *logging
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+volumes:
+    app-storage:
+    pg-data:
+    redis-data:
+    caddy-data:
+    caddy-config:

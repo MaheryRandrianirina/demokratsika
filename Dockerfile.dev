@@ -17,6 +17,9 @@ COPY composer.json composer.lock ./
 COPY app-module[s] ./app-modules
 RUN composer install --no-scripts --no-interaction
 
+# Pour le service vite (après composer, pour garder les couches lentes en cache)
+RUN apk add --no-cache nodejs npm
+
 COPY . .
 
 ENV SERVER_NAME=":8080"
